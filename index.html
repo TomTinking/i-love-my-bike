@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>I Love My Bike — Verified Unique Asset &amp; User Registry (SQLite)</title>
+  <meta name="description" content="Shared single-registration bicycle registry backed by SQLite with verified unique users (identity nullifiers + Passkeys), anti-squatting verification tiers, transfer probation, and dispute re-keying." />
+  <meta name="theme-color" content="#1b4d3e" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand-lockup">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="5.5" cy="17.5" r="3.5"></circle>
+            <circle cx="18.5" cy="17.5" r="3.5"></circle>
+            <path d="M15 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm-3 11.5V14l-3-3 4-3 2 3h2"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">I Love My Bike</h1>
+          <p class="brand-subtitle">Unique verified users + unique bicycle serials &middot; SQLite prototype</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div id="header-stats" class="stats-chip" aria-live="polite">Connecting to SQLite...</div>
+        <button id="btn-install-pwa" type="button" class="btn btn-primary btn-sm hidden">Install App</button>
+        <button id="btn-reset-demo" type="button" class="btn btn-secondary btn-sm">Reset SQLite Demo</button>
+      </div>
+    </header>
+
+    <!-- Active Verified User Session Bar -->
+    <div class="card" style="padding:0.85rem 1.15rem;margin-bottom:1.1rem;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;">
+      <div id="session-summary" style="font-size:0.82rem;display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;">
+        <span class="badge badge-success">Verified Session</span>
+        <span>Loading verified user...</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+        <label for="user-switcher" class="text-muted" style="font-size:0.76rem;font-weight:600;">Passkey Account:</label>
+        <select id="user-switcher" class="input" style="width:auto;padding:0.35rem 0.65rem;font-size:0.8rem;"></select>
+        <button id="btn-goto-verify" type="button" class="btn btn-primary btn-sm">+ Verify New User</button>
+      </div>
+    </div>
+
+    <nav class="tab-bar" role="tablist" aria-label="Registry sections">
+      <button id="tab-check" type="button" role="tab" data-tab="check" class="tab-btn is-active" aria-selected="true">
+        Check a Bike
+      </button>
+      <button id="tab-register" type="button" role="tab" data-tab="register" class="tab-btn" aria-selected="false">
+        Register Bike
+      </button>
+      <button id="tab-manage" type="button" role="tab" data-tab="manage" class="tab-btn" aria-selected="false">
+        My Bikes &amp; Transfer
+      </button>
+      <button id="tab-disputes" type="button" role="tab" data-tab="disputes" class="tab-btn" aria-selected="false">
+        Disputes &amp; Re-Key
+      </button>
+      <button id="tab-identity" type="button" role="tab" data-tab="identity" class="tab-btn" aria-selected="false">
+        Verify User (eID)
+      </button>
+      <button id="tab-registry" type="button" role="tab" data-tab="registry" class="tab-btn" aria-selected="false">
+        SQLite Inspector
+      </button>
+    </nav>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <main>
+      <!-- CHECK A BIKE (No Login Required) -->
+      <section id="panel-check" class="panel" aria-labelledby="heading-check">
+        <div class="card">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.25rem;">
+            <h2 id="heading-check" class="section-heading" style="margin:0;">Exact-match serial check</h2>
+            <span class="badge badge-success">Public · No Account Required</span>
+          </div>
+          <p class="section-desc">
+            Anyone can verify a bicycle serial number before buying secondhand—seeing ownership status, verification tier, transfer probation warnings, stolen alerts, or open disputes.
+          </p>
+
+          <form id="form-check" class="search-row">
+            <label for="check-serial" class="hidden">Frame Serial Number</label>
+            <input id="check-serial" type="text" class="input mono uppercase-input" autocomplete="off" spellcheck="false" placeholder="e.g. WTU324C0198M, SQT774201A, or SBC-98214-K77" />
+            <button id="btn-verify-serial" type="submit" class="btn btn-primary">Verify Serial</button>
+          </form>
+
+          <div class="chip-row">
+            <span>Sample serials:</span>
+            <button type="button" class="chip sample-chip" data-sample="WTU324C0198M">WTU324C0198M (Tier 3 Owned)</button>
+            <button type="button" class="chip sample-chip" data-sample="SQT774201A">SQT774201A (Tier 1 Probation)</button>
+            <button type="button" class="chip sample-chip" data-sample="SBC98214K77">SBC98214K77 (Stolen)</button>
+            <button type="button" class="chip sample-chip" data-sample="TRK9901842Z">TRK9901842Z (Clear)</button>
+          </div>
+        </div>
+
+        <div id="check-result"></div>
+
+        <div class="grid-3">
+          <div class="card">
+            <div class="text-brand" style="font-size:0.8rem;font-weight:700;margin-bottom:0.25rem;">1 Human = 1 Verified Account</div>
+            <p class="section-desc">Government ID + mobile carrier checks hash into a <code>UNIQUE(identity_nullifier)</code> so no one can create Sybil accounts to bypass quotas.</p>
+          </div>
+          <div class="card">
+            <div class="text-brand" style="font-size:0.8rem;font-weight:700;margin-bottom:0.25rem;">Locked Legal Surname</div>
+            <p class="section-desc">Every <code>serial + surname</code> ownership key is automatically derived from the owner's ID-verified surname—no fake names allowed.</p>
+          </div>
+          <div class="card">
+            <div class="text-brand" style="font-size:0.8rem;font-weight:700;margin-bottom:0.25rem;">Verified-to-Verified Transfers</div>
+            <p class="section-desc">Selling a bike transfers directly to the buyer's verified handle (e.g. <code>ILMB-ALVARE-06</code>), preserving an unbroken chain of custody.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- REGISTER A BIKE (Locked to Active Verified User) -->
+      <section id="panel-register" class="panel hidden" aria-labelledby="heading-register">
+        <div class="card">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:0.75rem;margin-bottom:1rem;">
+            <div>
+              <h2 id="heading-register" class="section-heading">Register your bicycle</h2>
+              <p class="section-desc">Your legal surname is locked from your verified identity. Personal accounts cap at 5 bikes and block sequential serial scraping; KYB dealers mint Tier 3 stock.</p>
+            </div>
+            <button id="toggle-serial-help" type="button" class="btn btn-secondary btn-sm">Where is my serial?</button>
+          </div>
+
+          <div id="serial-help-box" class="card-subtle hidden" style="margin-bottom:1rem;font-size:0.82rem;">
+            <strong>Anti-squatting test tips:</strong>
+            <ul style="margin:0.4rem 0 0;padding-left:1.2rem;color:var(--text-secondary);">
+              <li>Switch to a <strong>Personal</strong> verified user and try registering <code>TEST1001</code> then <code>TEST1002</code> to see sequential serial squatting blocked.</li>
+              <li>Switch to <strong>Valley Cycles (Dealer KYB)</strong> in the session bar to see authorized bike shops mint Tier 3 instant-transfer inventory!</li>
+            </ul>
+          </div>
+
+          <form id="form-register" style="display:flex;flex-direction:column;gap:1rem;">
+            <div class="grid-2">
+              <div class="field">
+                <label for="reg-serial">Frame Serial Number *</label>
+                <input id="reg-serial" type="text" required autocomplete="off" spellcheck="false" placeholder="e.g. GZ4109283K" class="input mono uppercase-input" />
+                <div id="reg-serial-status" class="field-hint"></div>
+              </div>
+              <div class="field">
+                <label for="reg-surname">Verified Owner Surname (Locked)</label>
+                <input id="reg-surname" type="text" readonly class="input" style="background:var(--bg-subtle);cursor:not-allowed;font-weight:600;" />
+                <div id="reg-owner-meta" class="field-hint">Derived automatically from your verified unique identity.</div>
+              </div>
+            </div>
+
+            <div class="card-subtle" style="display:flex;flex-direction:column;gap:0.75rem;">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.5rem;">
+                <strong style="font-size:0.84rem;">Proof of Ownership (Sets Verification Tier)</strong>
+                <span id="reg-tier-badge" class="badge badge-warning">Tier 1 · Self-Declared (7d Probation)</span>
+              </div>
+              <div class="grid-2">
+                <div class="field">
+                  <label for="reg-photo">Frame Serial Photo (Unlocks Tier 2)</label>
+                  <input id="reg-photo" type="file" accept="image/*" capture="environment" class="input" style="padding:0.42rem 0.65rem;font-size:0.82rem;" />
+                </div>
+                <div class="field">
+                  <label for="reg-receipt">Receipt / Dealer Invoice Ref (Unlocks Tier 3)</label>
+                  <input id="reg-receipt" type="text" placeholder="e.g. INV-TREK-2026-881" class="input mono" />
+                </div>
+              </div>
+            </div>
+
+            <div class="card-subtle">
+              <div style="display:flex;justify-content:space-between;gap:0.5rem;font-size:0.76rem;color:var(--text-secondary);margin-bottom:0.25rem;">
+                <span>Unique Ownership Key Preview</span>
+                <span class="mono">SHA-256(serial + verified_surname)</span>
+              </div>
+              <div id="reg-key-preview" class="mono" style="font-size:0.82rem;word-break:break-all;">
+                Enter a serial number to compute your unique key...
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="reg-make">Make / Brand *</label>
+                <input id="reg-make" type="text" required placeholder="e.g. Giant, Trek, Brompton" class="input" />
+              </div>
+              <div class="field">
+                <label for="reg-model">Model *</label>
+                <input id="reg-model" type="text" required placeholder="e.g. Defy Advanced 2" class="input" />
+              </div>
+              <div class="field">
+                <label for="reg-color">Primary Color</label>
+                <input id="reg-color" type="text" placeholder="e.g. Matte Forest Green" class="input" />
+              </div>
+              <div class="field">
+                <label for="reg-year">Model Year</label>
+                <input id="reg-year" type="number" min="1950" max="2030" placeholder="e.g. 2025" class="input" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="reg-notes">Distinguishing Marks / Notes (Optional)</label>
+              <input id="reg-notes" type="text" placeholder="e.g. Brooks leather saddle, brass bell" class="input" />
+            </div>
+
+            <div id="reg-error-block" class="hidden"></div>
+
+            <div style="display:flex;justify-content:flex-end;gap:0.65rem;padding-top:0.6rem;border-top:1px solid var(--border-subtle);">
+              <button type="reset" class="btn btn-secondary">Clear</button>
+              <button id="btn-submit-register" type="submit" class="btn btn-primary">Register Bicycle</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- MY BIKES & VERIFIED TRANSFER -->
+      <section id="panel-manage" class="panel hidden" aria-labelledby="heading-manage">
+        <div class="card">
+          <h2 id="heading-manage" class="section-heading">My Verified Bicycles — Transfer, Upgrade Tier, or Report Stolen</h2>
+          <p class="section-desc">
+            Authenticated via your Passkey session. Select one of your bikes below to transfer it to another <strong>verified unique user handle</strong>, upgrade its verification tier, or report theft.
+          </p>
+          <div id="my-bikes-picker" style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-top:0.9rem;"></div>
+        </div>
+
+        <div id="manage-workspace" class="hidden"></div>
+      </section>
+
+      <!-- DISPUTES & ATOMIC RE-KEY -->
+      <section id="panel-disputes" class="panel hidden" aria-labelledby="heading-disputes">
+        <div class="card">
+          <h2 id="heading-disputes" class="section-heading">Open an Ownership Dispute (Verified Claimant Only)</h2>
+          <p class="section-desc">
+            Disputes require a verified unique account—preventing anonymous harassment. Your locked verified surname is bound automatically to the claim.
+          </p>
+
+          <form id="form-open-dispute" style="display:flex;flex-direction:column;gap:0.9rem;margin-top:1rem;">
+            <div class="grid-2">
+              <div class="field">
+                <label for="disp-serial">Disputed Serial Number *</label>
+                <input id="disp-serial" type="text" required autocomplete="off" spellcheck="false" placeholder="e.g. SQT774201A" class="input mono uppercase-input" />
+              </div>
+              <div class="field">
+                <label for="disp-claimant-display">Verified Claimant (Locked)</label>
+                <input id="disp-claimant-display" type="text" readonly class="input" style="background:var(--bg-subtle);cursor:not-allowed;font-weight:600;" />
+              </div>
+              <div class="field">
+                <label for="disp-receipt">Purchase Receipt / Invoice Ref (Tier 3 Proof)</label>
+                <input id="disp-receipt" type="text" placeholder="e.g. INV-SC-2025-8821" class="input mono" />
+              </div>
+              <div class="field">
+                <label for="disp-photo">Timestamped Frame Photo (Tier 2 Proof)</label>
+                <input id="disp-photo" type="file" accept="image/*" class="input" style="padding:0.42rem 0.65rem;font-size:0.82rem;" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="disp-reason">Claim Details *</label>
+              <input id="disp-reason" type="text" required placeholder="e.g. Purchased new from Valley Cycles in May 2025; stolen before I registered it." class="input" />
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.65rem;">
+              <button type="button" id="btn-prefill-dispute-demo" class="chip">Fill Demo Squatting Challenge (as Elena Alvarez &rarr; SQT774201A)</button>
+              <button type="submit" class="btn btn-danger">Open Ownership Dispute</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3 class="section-heading" style="margin-bottom:0.25rem;">Challenge Review Queue (SQLite <code>ownership_challenges</code>)</h3>
+          <p class="section-desc" style="margin-bottom:1rem;">
+            Approving a challenge atomically revokes the squatted key and re-keys that single unique serial number to the verified claimant's account.
+          </p>
+          <div id="disputes-queue" style="display:flex;flex-direction:column;gap:0.75rem;"></div>
+        </div>
+      </section>
+
+      <!-- VERIFY NEW UNIQUE USER (eID / NULLIFIER + PASSKEY) -->
+      <section id="panel-identity" class="panel hidden" aria-labelledby="heading-identity">
+        <div class="card">
+          <h2 id="heading-identity" class="section-heading">Verify a New Unique User (1 Human = 1 Account)</h2>
+          <p class="section-desc">
+            Simulates one-time government ID + carrier phone verification. Raw ID numbers are never stored—only a one-way <code>HMAC-SHA256</code> <strong>identity nullifier</strong> and <strong>phone hash</strong> enforced by SQLite <code>UNIQUE</code> constraints.
+          </p>
+
+          <form id="form-verify-user" style="display:flex;flex-direction:column;gap:0.9rem;margin-top:1rem;">
+            <div class="grid-2">
+              <div class="field">
+                <label for="usr-given">Given Name *</label>
+                <input id="usr-given" type="text" required placeholder="e.g. Maya" class="input" />
+              </div>
+              <div class="field">
+                <label for="usr-surname">Legal Surname (Locked for Bike Keys) *</label>
+                <input id="usr-surname" type="text" required placeholder="e.g. Brooks" class="input" />
+              </div>
+              <div class="field">
+                <label for="usr-country">Issuing Country</label>
+                <select id="usr-country" class="input">
+                  <option value="GB">United Kingdom (GB)</option>
+                  <option value="US">United States (US)</option>
+                  <option value="EU">European Union (EU)</option>
+                  <option value="AU">Australia (AU)</option>
+                  <option value="CA">Canada (CA)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="usr-idtype">Document Type</label>
+                <select id="usr-idtype" class="input">
+                  <option value="passport">Passport (eID / KYC)</option>
+                  <option value="drivers_license">Driver's License (mDL / KYC)</option>
+                  <option value="business_reg">Business Registration (Dealer KYB)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="usr-docid">Document / ID Number (Hashed &amp; Discarded) *</label>
+                <input id="usr-docid" type="text" required placeholder="e.g. GB44109283" class="input mono uppercase-input" />
+                <div class="field-hint">Reusing an existing ID (e.g. <code>GB771029401</code>) is blocked by <code>UNIQUE(identity_nullifier)</code>.</div>
+              </div>
+              <div class="field">
+                <label for="usr-phone">Carrier Mobile Number (Non-VoIP) *</label>
+                <input id="usr-phone" type="tel" required placeholder="e.g. +447700912399" class="input mono" />
+                <div class="field-hint">Burner/VoIP test ranges like <code>+14155550199</code> are automatically rejected.</div>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="usr-role">Account Role</label>
+              <select id="usr-role" class="input">
+                <option value="personal">Personal Rider (eID KYC · Max 5 Bikes)</option>
+                <option value="dealer">Verified Bike Shop (Dealer KYB · Tier 3 POS Minting)</option>
+              </select>
+            </div>
+
+            <div id="usr-error-block" class="hidden"></div>
+
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.5rem;">
+              <div style="display:flex;flex-wrap:wrap;gap:0.4rem;">
+                <button type="button" id="btn-test-dup-id" class="chip">Test: Duplicate ID Block</button>
+                <button type="button" id="btn-test-voip" class="chip">Test: VoIP Rejection</button>
+              </div>
+              <button type="submit" class="btn btn-primary">Verify Identity &amp; Issue Passkey</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3 class="section-heading" style="margin-bottom:0.25rem;">Verified Unique Users (SQLite <code>users</code>)</h3>
+          <p class="section-desc" style="margin-bottom:0.85rem;">Notice raw passport/ID numbers are never persisted—only one-way nullifiers, phone hashes, verified handles, and Passkey IDs.</p>
+          <div id="users-list" style="display:flex;flex-direction:column;gap:0.65rem;"></div>
+        </div>
+      </section>
+
+      <!-- SQLITE INSPECTOR (TESTING VIEW) -->
+      <section id="panel-registry" class="panel hidden" aria-labelledby="heading-registry">
+        <div class="status-card status-warning" style="padding:0.85rem 1.1rem;font-size:0.8rem;">
+          <strong>Testing / Admin SQLite Inspector:</strong> In production, this browsable directory is disabled (exact-match lookup only) so bad actors cannot enumerate unregistered serials.
+        </div>
+
+        <div class="card" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;padding:1rem 1.25rem;">
+          <h2 id="heading-registry" class="hidden">SQLite Shared Registry</h2>
+          <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+            <button type="button" data-filter="all" class="btn btn-sm filter-btn btn-primary">All</button>
+            <button type="button" data-filter="owned" class="btn btn-sm filter-btn btn-secondary">Owned</button>
+            <button type="button" data-filter="stolen" class="btn btn-sm filter-btn btn-secondary">Stolen</button>
+            <button type="button" data-filter="disputed" class="btn btn-sm filter-btn btn-secondary">Disputed</button>
+          </div>
+          <div style="min-width:220px;flex:1;max-width:300px;">
+            <label for="registry-search" class="hidden">Filter registry</label>
+            <input id="registry-search" type="text" placeholder="Filter by serial, make, model, handle..." class="input" style="padding:0.45rem 0.75rem;font-size:0.82rem;" />
+          </div>
+        </div>
+
+        <div id="registry-list" style="display:flex;flex-direction:column;gap:0.85rem;"></div>
+      </section>
+    </main>
+
+    <footer class="pwa-footer">
+      <span>I Love My Bike &middot; Verified Unique Users + SQLite Shared Registry</span>
+      <span id="pwa-status">Checking SQLite backend...</span>
+    </footer>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
