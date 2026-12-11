@@ -66,6 +66,9 @@ function createServer(dbPath = DB_PATH) {
       const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
       const pathname = url.pathname;
       const method = req.method || 'GET';
+      if (pathname.startsWith('/api/')) {
+        console.log(`[API] ${method} ${req.url}`);
+      }
 
       // ---------- API Routes ----------
       if (pathname === '/api/health' && method === 'GET') {
